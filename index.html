@@ -1,0 +1,1049 @@
+<!doctype html>
+<html lang="tr" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>Telegram Crash Rocket Mini App</title>
+    
+    <!-- Telegram Web App SDK -->
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700;800&display=swap" rel="stylesheet">
+    
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+      tailwind.config = {
+        darkMode: 'class',
+        theme: {
+          extend: {
+            fontFamily: {
+              sans: ['Inter', 'sans-serif'],
+              display: ['Chakra Petch', 'sans-serif'],
+              mono: ['JetBrains Mono', 'monospace'],
+            }
+          }
+        }
+      }
+    </script>
+    
+    <!-- React & ReactDOM & Babel Standalone CDNs for Single File Browser Execution -->
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <style>
+      /* Custom Animations & Styles */
+      @keyframes thruster-fire {
+        0% { transform: scaleY(1) translateY(0); opacity: 1; }
+        100% { transform: scaleY(0.85) translateY(-2px); opacity: 0.8; }
+      }
+
+      @keyframes cloud-pass {
+        0% { transform: translateY(-20%) translateX(0) scale(1); opacity: 0.4; }
+        50% { opacity: 0.7; }
+        100% { transform: translateY(140%) translateX(-8%) scale(1.15); opacity: 0; }
+      }
+
+      @keyframes nebula-float {
+        0%, 100% { transform: scale(1) rotate(0deg); opacity: 0.4; }
+        50% { transform: scale(1.25) rotate(10deg); opacity: 0.8; }
+      }
+
+      @keyframes warp-speed {
+        0% { transform: translateY(-100%); opacity: 0; }
+        30% { opacity: 0.8; }
+        100% { transform: translateY(200%); opacity: 0; }
+      }
+
+      @keyframes pulse-glow {
+        0%, 100% { box-shadow: 0 0 15px rgba(16, 185, 129, 0.4); }
+        50% { box-shadow: 0 0 30px rgba(16, 185, 129, 0.8); }
+      }
+
+      @keyframes scaleUp {
+        0% { transform: scale(0.95); opacity: 0; }
+        100% { transform: scale(1); opacity: 1; }
+      }
+
+      @keyframes fadeIn {
+        0% { opacity: 0; }
+        100% { opacity: 1; }
+      }
+
+      .animate-thruster { animation: thruster-fire 0.12s infinite alternate ease-in-out; }
+      .animate-cloud-slow { animation: cloud-pass 6s linear infinite; }
+      .animate-cloud-fast { animation: cloud-pass 3.5s linear infinite; }
+      .animate-nebula { animation: nebula-float 12s ease-in-out infinite alternate; }
+      .animate-warp-line { animation: warp-speed 1.2s cubic-bezier(0.4, 0, 0.6, 1) infinite; }
+      .animate-scaleUp { animation: scaleUp 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+      .animate-fadeIn { animation: fadeIn 0.2s ease-out forwards; }
+      .glow-emerald { animation: pulse-glow 2s infinite; }
+
+      /* Hide Scrollbars */
+      .no-scrollbar::-webkit-scrollbar { display: none; }
+      .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    </style>
+  </head>
+  <body class="bg-[#0b0e14] text-slate-100 font-sans antialiased select-none overflow-x-hidden min-h-screen">
+    <div id="root"></div>
+
+    <!-- MAIN SINGLE-FILE JAVASCRIPT & REACT APPLICATION -->
+    <script type="text/babel">
+      const { useState, useEffect, useRef, useCallback } = React;
+
+      // ============================================================================
+      // 1. WEB AUDIO API SYNTHESIZER (No external MP3 files needed)
+      // ============================================================================
+      class SoundEngine {
+        constructor() {
+          this.ctx = null;
+          this.enabled = true;
+        }
+
+        init() {
+          if (!this.ctx && typeof window !== 'undefined') {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (AudioCtx) this.ctx = new AudioCtx();
+          }
+          if (this.ctx && this.ctx.state === 'suspended') {
+            this.ctx.resume();
+          }
+        }
+
+        playTick() {
+          if (!this.enabled) return;
+          this.init();
+          if (!this.ctx) return;
+          try {
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(600, this.ctx.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(300, this.ctx.currentTime + 0.05);
+            gain.gain.setValueAtTime(0.15, this.ctx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.05);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start();
+            osc.stop(this.ctx.currentTime + 0.05);
+          } catch(e){}
+        }
+
+        playTakeoff() {
+          if (!this.enabled) return;
+          this.init();
+          if (!this.ctx) return;
+          try {
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(120, this.ctx.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(800, this.ctx.currentTime + 0.5);
+            gain.gain.setValueAtTime(0.2, this.ctx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.5);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start();
+            osc.stop(this.ctx.currentTime + 0.5);
+          } catch(e){}
+        }
+
+        playCashout() {
+          if (!this.enabled) return;
+          this.init();
+          if (!this.ctx) return;
+          try {
+            const now = this.ctx.currentTime;
+            [523.25, 659.25, 783.99, 1046.50].forEach((freq, idx) => {
+              const osc = this.ctx.createOscillator();
+              const gain = this.ctx.createGain();
+              osc.type = 'triangle';
+              osc.frequency.setValueAtTime(freq, now + idx * 0.08);
+              gain.gain.setValueAtTime(0.2, now + idx * 0.08);
+              gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.08 + 0.25);
+              osc.connect(gain);
+              gain.connect(this.ctx.destination);
+              osc.start(now + idx * 0.08);
+              osc.stop(now + idx * 0.08 + 0.25);
+            });
+          } catch(e){}
+        }
+
+        playCrash() {
+          if (!this.enabled) return;
+          this.init();
+          if (!this.ctx) return;
+          try {
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(150, this.ctx.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(40, this.ctx.currentTime + 0.4);
+            gain.gain.setValueAtTime(0.3, this.ctx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.4);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start();
+            osc.stop(this.ctx.currentTime + 0.4);
+          } catch(e){}
+        }
+
+        playClick() {
+          if (!this.enabled) return;
+          this.init();
+          if (!this.ctx) return;
+          try {
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(800, this.ctx.currentTime);
+            gain.gain.setValueAtTime(0.1, this.ctx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.03);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start();
+            osc.stop(this.ctx.currentTime + 0.03);
+          } catch(e){}
+        }
+      }
+
+      const soundFx = new SoundEngine();
+
+      // ============================================================================
+      // 2. TELEGRAM WEBAPP SDK HELPER & HAPTICS
+      // ============================================================================
+      function initTelegramWebApp() {
+        if (typeof window !== 'undefined' && window.Telegram?.WebApp) {
+          const tg = window.Telegram.WebApp;
+          tg.ready();
+          tg.expand();
+          if (tg.setHeaderColor) tg.setHeaderColor('#0b0e14');
+          if (tg.setBackgroundColor) tg.setBackgroundColor('#0b0e14');
+          return tg.initDataUnsafe?.user || null;
+        }
+        return null;
+      }
+
+      function triggerHaptic(type = 'click') {
+        if (typeof window !== 'undefined' && window.Telegram?.WebApp?.HapticFeedback) {
+          const haptic = window.Telegram.WebApp.HapticFeedback;
+          if (type === 'click') haptic.selectionChanged();
+          else if (type === 'heavy') haptic.impactOccurred('heavy');
+          else if (type === 'cashout') haptic.notificationOccurred('success');
+          else if (type === 'crash') haptic.notificationOccurred('error');
+        }
+      }
+
+      // ============================================================================
+      // 3. LOCALSTORAGE ENGINE (No external backend required)
+      // ============================================================================
+      const STORAGE_USER_KEY = 'tg_crash_user_data';
+      const STORAGE_SESSIONS_KEY = 'tg_crash_sessions';
+
+      function getStoredUser(tgId) {
+        try {
+          const raw = localStorage.getItem(`${STORAGE_USER_KEY}_${tgId}`);
+          return raw ? JSON.parse(raw) : null;
+        } catch(e) { return null; }
+      }
+
+      function setStoredUser(tgId, user) {
+        try {
+          localStorage.setItem(`${STORAGE_USER_KEY}_${tgId}`, JSON.stringify(user));
+        } catch(e){}
+      }
+
+      function calculateCrashPoint() {
+        const houseEdge = 0.03; // %3 House Edge
+        const rand = Math.random();
+        if (rand < houseEdge) {
+          return Number((1.00 + Math.random() * 0.05).toFixed(2));
+        }
+        const rawCrash = 0.97 / (1 - rand);
+        const formattedCrash = Math.floor(rawCrash * 100) / 100;
+        return Math.min(10000.00, Math.max(1.00, formattedCrash));
+      }
+
+      async function apiSyncUser(userData) {
+        const tgIdStr = String(userData.telegramId);
+        let user = getStoredUser(tgIdStr);
+
+        if (!user) {
+          user = {
+            telegramId: tgIdStr,
+            username: userData.username || '',
+            firstName: userData.firstName || '',
+            lastName: userData.lastName || '',
+            balance: 1000,
+            createdAt: new Date().toISOString()
+          };
+          setStoredUser(tgIdStr, user);
+        } else {
+          if (userData.username) user.username = userData.username;
+          if (userData.firstName) user.firstName = userData.firstName;
+          if (userData.lastName) user.lastName = userData.lastName;
+          setStoredUser(tgIdStr, user);
+        }
+
+        return { success: true, user };
+      }
+
+      async function apiStartGame(telegramId, betAmount) {
+        const tgIdStr = String(telegramId);
+        let user = getStoredUser(tgIdStr);
+        if (!user) user = { telegramId: tgIdStr, balance: 1000 };
+
+        if (user.balance < betAmount) {
+          return { success: false, error: `Yetersiz bakiye! Bakiyeniz: ${user.balance} USDT` };
+        }
+
+        user.balance = Math.floor((user.balance - betAmount) * 100) / 100;
+        setStoredUser(tgIdStr, user);
+
+        const sessionId = `sess_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+        const secretCrashPoint = calculateCrashPoint();
+
+        try {
+          sessionStorage.setItem(`${STORAGE_SESSIONS_KEY}_${sessionId}`, JSON.stringify({
+            sessionId, telegramId: tgIdStr, betAmount, crashPoint: secretCrashPoint
+          }));
+        } catch(e){}
+
+        return {
+          success: true,
+          sessionId,
+          betAmount,
+          newBalance: user.balance
+        };
+      }
+
+      async function apiCashoutGame(telegramId, sessionId, currentMultiplier) {
+        const tgIdStr = String(telegramId);
+        let user = getStoredUser(tgIdStr);
+        let sessionRaw = sessionStorage.getItem(`${STORAGE_SESSIONS_KEY}_${sessionId}`);
+        let session = sessionRaw ? JSON.parse(sessionRaw) : { betAmount: 10, crashPoint: 2.0 };
+
+        if (user && currentMultiplier <= session.crashPoint) {
+          const winAmount = Math.floor(session.betAmount * currentMultiplier * 100) / 100;
+          user.balance = Math.floor((user.balance + winAmount) * 100) / 100;
+          setStoredUser(tgIdStr, user);
+
+          return {
+            success: true,
+            winAmount,
+            multiplier: currentMultiplier,
+            crashPoint: session.crashPoint,
+            newBalance: user.balance,
+            status: 'cashed_out'
+          };
+        } else {
+          return {
+            success: false,
+            crashPoint: session.crashPoint,
+            newBalance: user ? user.balance : 0,
+            status: 'crashed'
+          };
+        }
+      }
+
+      async function apiCreateInvoice(telegramId, starsAmount) {
+        const usdtCredit = Math.floor((starsAmount / 10) * 100) / 100;
+        const invoiceId = `inv_stars_${Date.now()}`;
+        const signatureToken = `sig_${Date.now()}`;
+
+        return {
+          success: true,
+          invoice: {
+            invoiceId,
+            telegramId,
+            starsAmount,
+            usdtCredit,
+            currency: 'XTR',
+            title: `${usdtCredit} USDT Bakiye Yükleme`,
+            description: `${starsAmount} Telegram Stars karşılığı ${usdtCredit} USDT`,
+            signatureToken,
+            invoiceUrl: `https://t.me/invoice/${invoiceId}`
+          }
+        };
+      }
+
+      async function apiDeposit(invoiceId, telegramId, signatureToken, starsAmount = 100) {
+        const tgIdStr = String(telegramId);
+        let user = getStoredUser(tgIdStr);
+        if (!user) user = { telegramId: tgIdStr, balance: 1000 };
+
+        const addedBalance = Math.floor((starsAmount / 10) * 100) / 100;
+        user.balance = Math.floor((user.balance + addedBalance) * 100) / 100;
+        setStoredUser(tgIdStr, user);
+
+        return {
+          success: true,
+          addedBalance,
+          newBalance: user.balance
+        };
+      }
+
+      // ============================================================================
+      // 4. SVG ICON COMPONENTS
+      // ============================================================================
+      const IconRocket = () => (
+        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15.59 14.37a6 6 0 01-5.84 7.38v-4.8m5.84-2.58a14.98 14.98 0 006.16-12.12A14.98 14.98 0 009.631 8.41m5.96 5.96a14.926 14.926 0 01-5.841 2.58m-.119-8.54a6 6 0 00-7.381 5.84h4.8m2.581-5.84a14.927 14.927 0 00-2.58 5.84m2.699 2.7c-.103.021-.207.041-.311.06a15.09 15.09 0 01-2.448-2.448 14.9 14.9 0 01.06-.312m-2.24 2.24A10.887 10.887 0 002 16c0 1.1.2 2.15.56 3.12l2.32-2.32M22 2l-7.5 7.5" />
+        </svg>
+      );
+
+      const IconStar = ({ className = "w-4 h-4" }) => (
+        <svg className={className} fill="currentColor" viewBox="0 0 24 24">
+          <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
+        </svg>
+      );
+
+      const IconWallet = () => (
+        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 10h18M7 15h1m4 0h1m-7 4h12a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+        </svg>
+      );
+
+      const IconPlus = () => (
+        <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M12 4v16m8-8H4" />
+        </svg>
+      );
+
+      const IconVolume = ({ enabled }) => (
+        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          {enabled ? (
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15.536 8.464a5 5 0 010 7.072M18.364 5.636a9 9 0 010 12.728M11 5L6 9H2v6h4l5 4V5z" />
+          ) : (
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15zM17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2" />
+          )}
+        </svg>
+      );
+
+      const IconClock = () => (
+        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+        </svg>
+      );
+
+      const IconTrophy = () => (
+        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 3v4M3 5h4M6 17v4m-2 0h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z" />
+        </svg>
+      );
+
+      const IconX = () => (
+        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
+        </svg>
+      );
+
+      // ============================================================================
+      // 5. DEPOSIT MODAL COMPONENT (Telegram Stars Top-Up)
+      // ============================================================================
+      const STARS_PACKAGES = [
+        { stars: 50, usdt: 5, popular: false },
+        { stars: 100, usdt: 10, popular: true },
+        { stars: 250, usdt: 25, popular: false },
+        { stars: 500, usdt: 50, popular: false },
+        { stars: 1000, usdt: 100, popular: false },
+        { stars: 2500, usdt: 250, popular: false },
+      ];
+
+      function DepositModal({ isOpen, onClose, telegramId, onBalanceUpdated }) {
+        const [selectedPackage, setSelectedPackage] = useState(100);
+        const [customStars, setCustomStars] = useState('');
+        const [isProcessing, setIsProcessing] = useState(false);
+        const [successMsg, setSuccessMsg] = useState(null);
+
+        if (!isOpen) return null;
+
+        const currentStars = customStars ? Math.max(1, parseInt(customStars) || 0) : selectedPackage;
+        const currentUsdt = (currentStars / 10).toFixed(2);
+
+        const handleDepositSubmit = async () => {
+          setIsProcessing(true);
+          setSuccessMsg(null);
+          soundFx.playClick();
+          triggerHaptic('heavy');
+
+          try {
+            const invoiceRes = await apiCreateInvoice(telegramId, currentStars);
+            if (invoiceRes.success && invoiceRes.invoice) {
+              const depositRes = await apiDeposit(
+                invoiceRes.invoice.invoiceId,
+                telegramId,
+                invoiceRes.invoice.signatureToken,
+                currentStars
+              );
+
+              if (depositRes.success && depositRes.newBalance !== undefined) {
+                soundFx.playCashout();
+                triggerHaptic('cashout');
+                onBalanceUpdated(depositRes.newBalance);
+                setSuccessMsg(`+${depositRes.addedBalance} USDT bakiyenize başarıyla yüklendi!`);
+              }
+            }
+          } catch(e) {
+            console.error(e);
+          } finally {
+            setIsProcessing(false);
+          }
+        };
+
+        return (
+          <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 animate-fadeIn">
+            <div className="bg-[#121722] border border-slate-800 w-full max-w-md rounded-3xl p-5 shadow-2xl flex flex-col gap-4 relative overflow-hidden animate-scaleUp">
+              {/* Header */}
+              <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-10 h-10 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-400">
+                    <IconStar className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h2 className="font-display font-bold text-base text-white">Telegram Stars Bakiye Yükle</h2>
+                    <p className="text-[11px] text-slate-400 font-medium">10 Telegram Stars = 1.00 USDT</p>
+                  </div>
+                </div>
+
+                <button
+                  onClick={() => { soundFx.playClick(); onClose(); }}
+                  className="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-400 flex items-center justify-center border border-slate-700"
+                >
+                  <IconX />
+                </button>
+              </div>
+
+              {/* Alert Success */}
+              {successMsg && (
+                <div className="bg-emerald-950/80 border border-emerald-500/40 p-3 rounded-2xl text-emerald-300 text-xs font-semibold">
+                  ✓ {successMsg}
+                </div>
+              )}
+
+              {/* Stars Grid */}
+              <div className="grid grid-cols-3 gap-2">
+                {STARS_PACKAGES.map((pkg) => {
+                  const isSelected = selectedPackage === pkg.stars && !customStars;
+                  return (
+                    <button
+                      key={pkg.stars}
+                      onClick={() => {
+                        soundFx.playClick();
+                        setCustomStars('');
+                        setSelectedPackage(pkg.stars);
+                      }}
+                      className={`relative p-3 rounded-2xl border flex flex-col items-center justify-center transition active:scale-95 ${
+                        isSelected
+                          ? 'bg-amber-500/20 border-amber-400 text-white shadow-lg'
+                          : 'bg-[#0a0e16] border-slate-800 text-slate-300 hover:border-slate-700'
+                      }`}
+                    >
+                      {pkg.popular && (
+                        <span className="absolute -top-2 bg-amber-400 text-slate-950 font-black text-[9px] px-1.5 rounded-full uppercase">
+                          POPÜLER
+                        </span>
+                      )}
+                      <div className="flex items-center gap-1 font-mono font-extrabold text-sm text-amber-400">
+                        <IconStar className="w-3.5 h-3.5" />
+                        <span>{pkg.stars}</span>
+                      </div>
+                      <span className="text-[10px] text-emerald-400 font-mono font-bold mt-0.5">
+                        +{pkg.usdt} USDT
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Custom Stars */}
+              <div className="flex flex-col gap-1.5">
+                <label className="text-xs font-semibold text-slate-400">veya Özel Miktar Girin (Stars)</label>
+                <div className="relative flex items-center">
+                  <span className="absolute left-3 text-amber-400"><IconStar className="w-4 h-4" /></span>
+                  <input
+                    type="number"
+                    min="10"
+                    value={customStars}
+                    onChange={(e) => setCustomStars(e.target.value)}
+                    placeholder="Örn: 150 Stars"
+                    className="w-full bg-[#0a0e16] border border-slate-800 rounded-xl py-2.5 pl-9 pr-24 font-mono font-bold text-sm text-white focus:outline-none focus:border-amber-400"
+                  />
+                  <span className="absolute right-3 font-mono font-bold text-xs text-emerald-400">
+                    ≈ {currentUsdt} USDT
+                  </span>
+                </div>
+              </div>
+
+              {/* Summary */}
+              <div className="bg-[#0a0e16] border border-slate-800 p-3 rounded-2xl flex items-center justify-between">
+                <div>
+                  <span className="text-[10px] uppercase text-slate-400 font-bold block">Ödenecek Tutar</span>
+                  <div className="flex items-center gap-1 font-mono font-extrabold text-sm text-amber-400">
+                    <IconStar className="w-4 h-4" />
+                    <span>{currentStars} Stars</span>
+                  </div>
+                </div>
+                <div className="text-right">
+                  <span className="text-[10px] uppercase text-slate-400 font-bold block">Yüklenecek Bakiye</span>
+                  <span className="font-mono font-extrabold text-sm text-emerald-400">+{currentUsdt} USDT</span>
+                </div>
+              </div>
+
+              {/* Submit */}
+              <button
+                onClick={handleDepositSubmit}
+                disabled={isProcessing}
+                className="w-full bg-gradient-to-r from-amber-500 via-yellow-400 to-amber-500 text-slate-950 font-display font-black text-base py-3.5 rounded-2xl shadow-xl transition active:scale-95 disabled:opacity-50"
+              >
+                {isProcessing ? 'YÜKLENİYOR...' : 'TELEGRAM STARS İLE BAKİYE YÜKLE'}
+              </button>
+            </div>
+          </div>
+        );
+      }
+
+      // ============================================================================
+      // 6. GAME CANVAS COMPONENT (Rocket Animation + Pass-by Cloud & Space Effects)
+      // ============================================================================
+      function GameCanvas({ multiplier, stage, countdown, userBet, lastCrashPoint }) {
+        const canvasRef = useRef(null);
+
+        useEffect(() => {
+          const canvas = canvasRef.current;
+          if (!canvas) return;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) return;
+
+          const width = canvas.width;
+          const height = canvas.height;
+
+          ctx.clearRect(0, 0, width, height);
+
+          // Altitude-based background gradient
+          const bgGradient = ctx.createLinearGradient(0, 0, 0, height);
+          if (stage === 'RUNNING' && multiplier > 5.0) {
+            bgGradient.addColorStop(0, '#030712');
+            bgGradient.addColorStop(1, '#020617');
+          } else if (stage === 'RUNNING' && multiplier > 2.0) {
+            bgGradient.addColorStop(0, '#1e1b4b');
+            bgGradient.addColorStop(1, '#090d16');
+          } else {
+            bgGradient.addColorStop(0, '#0f172a');
+            bgGradient.addColorStop(1, '#0d111a');
+          }
+          ctx.fillStyle = bgGradient;
+          ctx.fillRect(0, 0, width, height);
+
+          // Grid lines
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.04)';
+          ctx.lineWidth = 1;
+          for (let x = 0; x < width; x += 40) {
+            ctx.beginPath();
+            ctx.moveTo(x, 0);
+            ctx.lineTo(x, height);
+            ctx.stroke();
+          }
+          for (let y = 0; y < height; y += 40) {
+            ctx.beginPath();
+            ctx.moveTo(0, y);
+            ctx.lineTo(width, y);
+            ctx.stroke();
+          }
+
+          // Trajectory curve & rocket
+          if (stage === 'RUNNING' || stage === 'CRASHED') {
+            const startX = 40;
+            const startY = height - 40;
+
+            const progress = stage === 'CRASHED' ? 1.0 : Math.min(1.0, (multiplier - 1.0) / 10.0);
+            const currentX = startX + progress * (width - 100);
+            const currentY = startY - Math.pow(progress, 0.8) * (height - 100);
+
+            // Curve Glow
+            ctx.shadowColor = stage === 'CRASHED' ? '#f43f5e' : '#10b981';
+            ctx.shadowBlur = 12;
+            ctx.strokeStyle = stage === 'CRASHED' ? '#f43f5e' : '#10b981';
+            ctx.lineWidth = 4;
+
+            ctx.beginPath();
+            ctx.moveTo(startX, startY);
+            ctx.quadraticCurveTo(startX + (currentX - startX) * 0.5, startY, currentX, currentY);
+            ctx.stroke();
+            ctx.shadowBlur = 0;
+
+            // Rocket Body Drawing
+            if (stage === 'RUNNING') {
+              ctx.save();
+              ctx.translate(currentX, currentY);
+              ctx.rotate(-Math.PI / 6);
+
+              // Rocket SVG Path Simulation
+              ctx.fillStyle = '#10b981';
+              ctx.beginPath();
+              ctx.arc(0, 0, 10, 0, Math.PI * 2);
+              ctx.fill();
+
+              // Thruster Flame
+              ctx.fillStyle = '#f59e0b';
+              ctx.beginPath();
+              ctx.arc(-10, 0, 6, 0, Math.PI * 2);
+              ctx.fill();
+
+              ctx.restore();
+            } else if (stage === 'CRASHED') {
+              // Crash Explosion Particles
+              ctx.fillStyle = '#f43f5e';
+              for (let i = 0; i < 12; i++) {
+                const angle = (Math.PI * 2 * i) / 12;
+                const dist = 15 + Math.random() * 15;
+                ctx.beginPath();
+                ctx.arc(currentX + Math.cos(angle) * dist, currentY + Math.sin(angle) * dist, 3, 0, Math.PI * 2);
+                ctx.fill();
+              }
+            }
+          }
+        }, [multiplier, stage]);
+
+        return (
+          <div className="relative w-full bg-[#0d111a] rounded-2xl border border-slate-800 shadow-2xl overflow-hidden min-h-[260px] flex flex-col justify-between">
+            {/* Dynamic CSS Background Animations: Clouds & Space */}
+            <div className="absolute inset-0 pointer-events-none overflow-hidden z-0">
+              <div
+                className="absolute -top-12 -right-12 w-64 h-64 bg-purple-600/20 rounded-full blur-3xl animate-nebula transition-opacity duration-1000"
+                style={{ opacity: stage === 'RUNNING' ? Math.min(1.0, 0.3 + (multiplier - 1) * 0.15) : 0.2 }}
+              />
+
+              {/* Passing Clouds */}
+              {stage === 'RUNNING' && multiplier < 3.8 && (
+                <div className="absolute inset-0 opacity-40 pointer-events-none">
+                  <div className="absolute -top-10 left-[10%] w-48 h-16 bg-gradient-to-r from-slate-200/20 via-cyan-100/15 to-transparent rounded-full blur-lg animate-cloud-slow" />
+                  <div className="absolute -top-12 right-[15%] w-60 h-20 bg-gradient-to-r from-cyan-200/20 via-blue-100/10 to-transparent rounded-full blur-xl animate-cloud-fast" />
+                </div>
+              )}
+
+              {/* Warp Lines */}
+              {stage === 'RUNNING' && multiplier >= 2.5 && (
+                <div className="absolute inset-0 pointer-events-none opacity-70">
+                  <div className="absolute left-[20%] top-0 w-[1.5px] h-24 bg-gradient-to-b from-transparent via-cyan-400 to-transparent animate-warp-line" />
+                  <div className="absolute left-[60%] top-0 w-[2px] h-32 bg-gradient-to-b from-transparent via-emerald-400 to-transparent animate-warp-line [animation-delay:0.4s]" />
+                </div>
+              )}
+            </div>
+
+            {/* HTML5 Canvas */}
+            <canvas ref={canvasRef} width={400} height={260} className="w-full h-full absolute inset-0 z-10" />
+
+            {/* Stage Center Overlays */}
+            <div className="relative z-20 flex-1 flex flex-col items-center justify-center p-4">
+              {stage === 'COUNTDOWN' && (
+                <div className="flex flex-col items-center gap-2 animate-scaleUp">
+                  <span className="text-xs uppercase tracking-widest text-slate-400 font-bold">SONRAKİ TUR BAŞLIYOR</span>
+                  <div className="w-20 h-20 rounded-full bg-emerald-500/10 border-2 border-emerald-500/40 flex items-center justify-center font-display font-black text-4xl text-emerald-400 glow-emerald">
+                    {countdown}s
+                  </div>
+                </div>
+              )}
+
+              {stage === 'RUNNING' && (
+                <div className="flex flex-col items-center gap-1">
+                  <span className="text-5xl font-mono font-black text-emerald-400 tracking-tight drop-shadow-[0_0_20px_rgba(16,185,129,0.5)]">
+                    {multiplier.toFixed(2)}x
+                  </span>
+                  {userBet && !userBet.cashedOut && (
+                    <span className="text-xs font-mono font-bold text-amber-400 bg-amber-500/10 border border-amber-500/20 px-2.5 py-0.5 rounded-full">
+                      KAZANÇ: ${(userBet.betAmount * multiplier).toFixed(2)} USDT
+                    </span>
+                  )}
+                </div>
+              )}
+
+              {stage === 'CRASHED' && (
+                <div className="flex flex-col items-center gap-1 animate-scaleUp">
+                  <span className="text-xs uppercase tracking-widest text-rose-400 font-bold">ROKET PATLADI!</span>
+                  <span className="text-5xl font-mono font-black text-rose-500 tracking-tight drop-shadow-[0_0_20px_rgba(244,63,94,0.6)]">
+                    {lastCrashPoint ? lastCrashPoint.toFixed(2) : multiplier.toFixed(2)}x
+                  </span>
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      }
+
+      // ============================================================================
+      // 7. MAIN APP COMPONENT
+      // ============================================================================
+      const INITIAL_HISTORY = [
+        { id: '1', crashPoint: 1.84 },
+        { id: '2', crashPoint: 3.42 },
+        { id: '3', crashPoint: 1.12 },
+        { id: '4', crashPoint: 12.50 },
+        { id: '5', crashPoint: 2.15 },
+      ];
+
+      function App() {
+        const [telegramUser, setTelegramUser] = useState(null);
+        const [telegramId, setTelegramId] = useState('987654321');
+        const [balance, setBalance] = useState(1000);
+        const [soundEnabled, setSoundEnabled] = useState(true);
+
+        const [stage, setStage] = useState('COUNTDOWN');
+        const [multiplier, setMultiplier] = useState(1.0);
+        const [countdown, setCountdown] = useState(5);
+        const [crashPoint, setCrashPoint] = useState(2.0);
+        const [lastCrashPoint, setLastCrashPoint] = useState(null);
+
+        const [betAmount, setBetAmount] = useState('50');
+        const [autoCashout, setAutoCashout] = useState('2.00');
+        const [userBet, setUserBet] = useState(null);
+        const [activeSessionId, setActiveSessionId] = useState(null);
+        const [history, setHistory] = useState(INITIAL_HISTORY);
+
+        const [isDepositOpen, setIsDepositOpen] = useState(false);
+
+        const startTimeRef = useRef(0);
+        const animRef = useRef(null);
+
+        // 1. Sync User
+        useEffect(() => {
+          const tgUser = initTelegramWebApp();
+          let currentTgId = '987654321';
+          if (tgUser && tgUser.id) {
+            currentTgId = String(tgUser.id);
+            setTelegramUser(tgUser);
+          }
+          setTelegramId(currentTgId);
+
+          apiSyncUser({ telegramId: currentTgId }).then(res => {
+            if (res.success && res.user) setBalance(res.user.balance);
+          });
+        }, []);
+
+        // 2. Countdown Loop
+        useEffect(() => {
+          let timer;
+          if (stage === 'COUNTDOWN') {
+            timer = setInterval(() => {
+              setCountdown(prev => {
+                if (prev <= 1) {
+                  clearInterval(timer);
+                  soundFx.playTakeoff();
+                  triggerHaptic('heavy');
+                  setMultiplier(1.0);
+                  setCrashPoint(calculateCrashPoint());
+                  setStage('RUNNING');
+                  startTimeRef.current = performance.now();
+                  return 0;
+                }
+                soundFx.playTick();
+                return prev - 1;
+              });
+            }, 1000);
+          }
+          return () => clearInterval(timer);
+        }, [stage]);
+
+        // 3. Running Loop
+        useEffect(() => {
+          if (stage !== 'RUNNING') return;
+
+          const tick = (now) => {
+            const elapsed = (now - startTimeRef.current) / 1000;
+            const currentMult = Math.max(1.0, 1.0 + Math.pow(elapsed, 1.6) * 0.15);
+
+            if (currentMult >= crashPoint) {
+              setMultiplier(crashPoint);
+              setLastCrashPoint(crashPoint);
+              setStage('CRASHED');
+              soundFx.playCrash();
+              triggerHaptic('crash');
+
+              setHistory(prev => [{ id: String(Date.now()), crashPoint }, ...prev]);
+              return;
+            }
+
+            setMultiplier(currentMult);
+            animRef.current = requestAnimationFrame(tick);
+          };
+
+          animRef.current = requestAnimationFrame(tick);
+          return () => { if (animRef.current) cancelAnimationFrame(animRef.current); };
+        }, [stage, crashPoint]);
+
+        // 4. Cooldown Loop
+        useEffect(() => {
+          if (stage === 'CRASHED') {
+            const t = setTimeout(() => {
+              setUserBet(null);
+              setActiveSessionId(null);
+              setCountdown(5);
+              setStage('COUNTDOWN');
+            }, 3000);
+            return () => clearTimeout(t);
+          }
+        }, [stage]);
+
+        // Actions
+        const handleStartBet = async () => {
+          const numBet = parseFloat(betAmount) || 10;
+          if (numBet > balance) {
+            alert(`Yetersiz bakiye! Bakiyeniz: ${balance} USDT`);
+            return;
+          }
+
+          const res = await apiStartGame(telegramId, numBet);
+          if (res.success) {
+            setBalance(res.newBalance);
+            setActiveSessionId(res.sessionId);
+            setUserBet({ betAmount: numBet, cashedOut: false });
+            soundFx.playClick();
+            triggerHaptic('click');
+          }
+        };
+
+        const handleCashout = async () => {
+          if (stage !== 'RUNNING' || !userBet || userBet.cashedOut || !activeSessionId) return;
+
+          const currentMult = multiplier;
+          const res = await apiCashoutGame(telegramId, activeSessionId, currentMult);
+
+          if (res.success && res.status === 'cashed_out') {
+            setUserBet(prev => ({ ...prev, cashedOut: true }));
+            setBalance(res.newBalance);
+            soundFx.playCashout();
+            triggerHaptic('cashout');
+          }
+        };
+
+        return (
+          <div className="min-h-screen bg-[#0b0e14] text-slate-100 flex flex-col font-sans pb-6">
+            {/* Header */}
+            <header className="bg-[#121722] border-b border-slate-800 px-4 py-3 flex items-center justify-between sticky top-0 z-30">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-emerald-500 to-teal-400 flex items-center justify-center font-bold text-slate-950 text-sm">
+                  {telegramUser ? telegramUser.first_name?.charAt(0) : 'TG'}
+                </div>
+                <span className="font-bold text-xs text-slate-200">
+                  {telegramUser ? `@${telegramUser.username || telegramUser.first_name}` : 'Oyuncu'}
+                </span>
+              </div>
+
+              {/* Balance Box */}
+              <div className="flex items-center gap-2">
+                <div className="bg-[#0a0e16] border border-slate-800 px-3 py-1.5 rounded-2xl flex items-center gap-1.5 font-mono font-extrabold text-sm text-emerald-400">
+                  <IconWallet />
+                  <span>${balance.toFixed(2)}</span>
+                </div>
+
+                <button
+                  onClick={() => setIsDepositOpen(true)}
+                  className="w-8 h-8 rounded-2xl bg-amber-500 text-slate-950 flex items-center justify-center font-bold hover:bg-amber-400 transition"
+                >
+                  <IconPlus />
+                </button>
+
+                <button
+                  onClick={() => {
+                    const next = !soundEnabled;
+                    setSoundEnabled(next);
+                    soundFx.enabled = next;
+                  }}
+                  className="w-8 h-8 rounded-2xl bg-slate-800 text-slate-400 flex items-center justify-center hover:text-white"
+                >
+                  <IconVolume enabled={soundEnabled} />
+                </button>
+              </div>
+            </header>
+
+            {/* Chips Bar */}
+            <div className="px-4 py-2 border-b border-slate-800/60 flex items-center gap-2 overflow-x-auto no-scrollbar">
+              {history.map(item => (
+                <span
+                  key={item.id}
+                  className={`px-2.5 py-1 rounded-full text-xs font-mono font-bold shrink-0 ${
+                    item.crashPoint >= 2.0
+                      ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
+                      : 'bg-slate-800 text-slate-300'
+                  }`}
+                >
+                  {item.crashPoint.toFixed(2)}x
+                </span>
+              ))}
+            </div>
+
+            {/* Main Stage */}
+            <main className="max-w-md mx-auto w-full px-3 py-3 flex flex-col gap-3 flex-1">
+              <GameCanvas
+                multiplier={multiplier}
+                stage={stage}
+                countdown={countdown}
+                userBet={userBet}
+                lastCrashPoint={lastCrashPoint}
+              />
+
+              {/* Bet Controls */}
+              <div className="bg-[#121722] border border-slate-800 rounded-2xl p-4 flex flex-col gap-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-slate-400">BAHİS MİKTARI (USDT)</span>
+                  <div className="flex gap-1">
+                    {[10, 25, 50, 100].map(amt => (
+                      <button
+                        key={amt}
+                        onClick={() => setBetAmount(String(amt))}
+                        className="px-2 py-1 bg-slate-800 hover:bg-slate-700 rounded-lg text-[10px] font-mono font-bold text-slate-300"
+                      >
+                        {amt}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <input
+                  type="number"
+                  value={betAmount}
+                  onChange={(e) => setBetAmount(e.target.value)}
+                  className="w-full bg-[#0a0e16] border border-slate-800 rounded-xl py-2.5 px-3 font-mono font-bold text-lg text-white"
+                />
+
+                {/* Main Action Buttons */}
+                {userBet && !userBet.cashedOut && stage === 'RUNNING' ? (
+                  <button
+                    onClick={handleCashout}
+                    className="w-full bg-gradient-to-r from-amber-500 to-yellow-400 text-slate-950 font-display font-black text-xl py-4 rounded-2xl shadow-xl animate-pulse"
+                  >
+                    BAHSİ AL (${(userBet.betAmount * multiplier).toFixed(2)})
+                  </button>
+                ) : (
+                  <button
+                    onClick={handleStartBet}
+                    disabled={userBet && !userBet.cashedOut}
+                    className="w-full bg-gradient-to-r from-emerald-500 to-teal-400 text-slate-950 font-display font-black text-xl py-4 rounded-2xl shadow-xl disabled:opacity-50"
+                  >
+                    {userBet ? 'BAHİS BEKLİYOR...' : 'OYUNA BAŞLA'}
+                  </button>
+                )}
+              </div>
+            </main>
+
+            {/* Deposit Modal */}
+            <DepositModal
+              isOpen={isDepositOpen}
+              onClose={() => setIsDepositOpen(false)}
+              telegramId={telegramId}
+              onBalanceUpdated={(newBal) => setBalance(newBal)}
+            />
+          </div>
+        );
+      }
+
+      // Render React App
+      const root = ReactDOM.createRoot(document.getElementById('root'));
+      root.render(<App />);
+    </script>
+  </body>
+</html>
